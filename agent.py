@@ -207,44 +207,60 @@ def launch(package):
             "-c", "android.intent.category.LAUNCHER", "--package", package)
     time.sleep(2.5)
 
+# Messaging and email apps are deliberately not listed, so they keep running.
 MANAGED_APPS = [
     "com.facebook.katana",
-    "com.facebook.orca",
     "com.instagram.android",
     "com.twitter.android",
     "com.shopee.my",
     "com.microsoft.skydrive",
-    "com.microsoft.office.outlook",
     "com.google.android.youtube",
     "com.google.android.googlequicksearchbox",
     "org.zwanoo.android.speedtest",
-    "com.google.android.apps.messaging",
     "com.samsung.android.networkdiagnostic",
-    "com.whatsapp",
-    "com.google.android.gm",
     "com.android.chrome",
-    "com.telegram.messenger",
     "com.spotify.music",
 ]
 
-def _kill_background(exclude=None):
-    if not _connected_device():
-        return
-    for pkg in MANAGED_APPS:
-        if pkg != exclude:
-            adb("shell", "am", "force-stop", pkg)
+LOW_RAM_PERCENT = 15
+
+def _ram_mb():
+    """(available, total) in MB from /proc/meminfo. Needs no ADB."""
+    info = {}
+    with open("/proc/meminfo") as f:
+        for line in f:
+            name, value = line.split(":", 1)
+            info[name] = int(value.split()[0]) // 1024
+    return info["MemAvailable"], info["MemTotal"]
 
 def free_ram():
-    print("🧹 Freeing RAM...")
-    _kill_background()
-    adb("shell", "am", "kill-all")
-    print("  ✅ RAM freed\n")
+    """Kill listed background apps if RAM is low. Never connects ADB itself."""
+    avail, total = _ram_mb()
+    if avail * 100 >= total * LOW_RAM_PERCENT:
+        return
+    dev = _connected_device()
+    if not dev:
+        return
+    failed = 0
+    for pkg in MANAGED_APPS:
+        # `am kill` only kills background processes; unlike force-stop it leaves
+        # the app on screen alone and does not block notifications.
+        r = subprocess.run(["adb", "-s", dev, "shell", "am", "kill", pkg],
+                           capture_output=True, timeout=15)
+        failed += r.returncode != 0
+    time.sleep(2)
+    after, _ = _ram_mb()
+    note = f", {failed} commands failed" if failed else ""
+    print(f"🧹 RAM was low: {avail} -> {after} MB available of {total} MB{note}")
 
 def start_ram_manager():
     def _loop():
         while _keepalive_running:
             time.sleep(30)
-            _kill_background(exclude=_active_app)
+            try:
+                free_ram()
+            except Exception as e:
+                print(f"⚠️  RAM check failed: {e}")
     threading.Thread(target=_loop, daemon=True).start()
 
 def wake_screen():

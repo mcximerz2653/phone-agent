@@ -8,7 +8,6 @@ if tmux has-session -t "$SESSION" 2>/dev/null; then
     exit 0
 fi
 
-termux-wake-lock 2>/dev/null
 
 # Start in a tmux session so it survives window closure
 tmux new-session -d -s "$SESSION" -x 220 -y 50

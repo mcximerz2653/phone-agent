@@ -3,7 +3,6 @@
 # No auto port scan. To scan manually: python3 ~/phone_agent/agent.py --scan
 
 sleep 15
-termux-wake-lock 2>/dev/null
 adb start-server
 sleep 2
 

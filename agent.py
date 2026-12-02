@@ -425,11 +425,9 @@ def main():
         scan_and_connect()
         return
 
-    start_keepalive()
-    if _connected_device() or _reconnect():
+    # No background reconnect loop: ADB is only touched when a task needs it.
+    if _connected_device():
         free_ram()
-    else:
-        print("⚠️  ADB not connected. Run: python3 agent.py --scan  (or ./pair.sh)")
     start_ram_manager()
 
     if len(sys.argv) > 1:
